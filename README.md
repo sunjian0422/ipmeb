@@ -7,13 +7,18 @@
 
 The framework operates natively across **seven likelihood families**: Gaussian-location, Gaussian-scale, Gamma-rate, Gamma-shape, Weibull-scale, Poisson, and Binomial. Optional heavy-tailed (Laplace, Student-t) and overdispersed (negative-binomial) families are also supported.
 
-## Reference
+## References
 
-If you use `ipmeb` in your research, please cite:
+If you use `ipmeb` in your research, please cite the dissertation:
 
 > Sun, J. (2026). *Distance-Based Empirical Bayes: A Nonparametric B-Spline Approach using Integral Probability Metrics.* Ph.D. Dissertation, Fox School of Business, Temple University.
 
+For a self-contained methodological overview, see the companion paper:
+
+> Sun, J. and Zhao, Z. (2026). Distance-Based Empirical Bayes: A Nonparametric B-Spline Approach using Integral Probability Metrics. *Manuscript submitted for publication.*
+
 BibTeX:
+
 ```bibtex
 @phdthesis{sun2026ipmeb,
   author = {Sun, Jian},
@@ -22,6 +27,14 @@ BibTeX:
   school = {Temple University},
   year   = {2026},
   month  = aug,
+}
+
+@unpublished{sun2026ipmebpaper,
+  author = {Sun, Jian and Zhao, Zhigen},
+  title  = {Distance-Based Empirical Bayes: A Nonparametric B-Spline
+            Approach using Integral Probability Metrics},
+  note   = {Manuscript submitted for publication},
+  year   = {2026},
 }
 ```
 

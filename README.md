@@ -1,0 +1,137 @@
+# ipmeb: Integral Probability Metric Empirical Bayes
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/downloads/)
+
+**`ipmeb`** is a Python implementation of the Integral Probability Metric Empirical Bayes (IPM-EB) framework for nonparametric prior estimation and posterior inference. The prior is represented as a non-negative B-spline density on a 1-D latent parameter and estimated by minimizing an Integral Probability Metric (MMD or 1-Wasserstein) between the empirical marginal distribution of the observed data and the model-implied marginal distribution.
+
+The framework operates natively across **seven likelihood families**: Gaussian-location, Gaussian-scale, Gamma-rate, Gamma-shape, Weibull-scale, Poisson, and Binomial. Optional heavy-tailed (Laplace, Student-t) and overdispersed (negative-binomial) families are also supported.
+
+## Reference
+
+If you use `ipmeb` in your research, please cite:
+
+> Sun, J. (2026). *Distance-Based Empirical Bayes: A Nonparametric B-Spline Approach using Integral Probability Metrics.* Ph.D. Dissertation, Fox School of Business, Temple University.
+
+BibTeX:
+```bibtex
+@phdthesis{sun2026ipmeb,
+  author = {Sun, Jian},
+  title  = {Distance-Based Empirical Bayes: A Nonparametric B-Spline
+            Approach using Integral Probability Metrics},
+  school = {Temple University},
+  year   = {2026},
+  month  = aug,
+}
+```
+
+## Installation
+
+### CPU-only (NumPy/SciPy)
+
+```bash
+pip install ipmeb
+```
+
+or from source:
+
+```bash
+git clone https://github.com/sunjian0422/ipmeb.git
+cd ipmeb
+pip install -e .
+```
+
+### With PyTorch (GPU + autograd support)
+
+```bash
+pip install "ipmeb[torch]"
+```
+
+### With plotting utilities
+
+```bash
+pip install "ipmeb[torch,plots]"
+```
+
+## Quick start
+
+```python
+import numpy as np
+from ipmeb import estimate_prior, estimate_posterior
+
+# Synthetic data: bimodal Gaussian prior + Gaussian noise
+rng = np.random.default_rng(0)
+N = 1000
+theta = np.concatenate([
+    rng.normal(-2.0, 1.0, N // 2),
+    rng.normal( 2.0, 1.0, N // 2),
+])
+y = rng.normal(theta, 1.0)
+
+# Estimate the prior via MMD (default)
+prior = estimate_prior(
+    y,
+    likelihood="gaussian",
+    likelihood_params={"sigma": 1.0},
+    objective="mmd",           # or "wass" for 1-Wasserstein
+    n_knots=36,
+    degree=3,
+    device="cpu",              # or "cuda"
+)
+print(prior.grid.shape, prior.density.shape)   # (1000,) (1000,)
+
+# Compute the induced empirical Bayes posterior for each y_i
+posterior = estimate_posterior(prior, y,
+                               likelihood="gaussian",
+                               likelihood_params={"sigma": 1.0})
+print(posterior.mean.shape)   # (N,)
+```
+
+## Two objectives, one estimator
+
+| Objective    | Best for                                          | Kernel / cost      |
+|--------------|---------------------------------------------------|--------------------|
+| **MMD**      | Smooth, multimodal, light-tailed priors           | Gaussian RBF kernel|
+| **W₁**       | Heavy-tailed, skewed, or bounded-support priors   | Absolute distance  |
+
+Both objectives share the same constrained-optimization backend (`scipy.optimize.minimize` with `method="trust-constr"`), enforcing the non-negativity constraint on B-spline coefficients and the linear normalization constraint that guarantees a valid probability density at every iterate.
+
+## Supported likelihoods
+
+Native dispatch for:
+
+- Gaussian-location  (`"gaussian"` / `"gaussian location"`)
+- Gaussian-scale  (`"gaussian scale"`)
+- Laplace-location  (`"laplace"`)
+- Student-t location  (`"student t"`)
+- Gamma-rate  (`"gamma rate"`)
+- Gamma-shape  (`"gamma shape"`)
+- Weibull-scale  (`"weibull scale"`)
+- Exponential  (`"exponential"`)
+- Poisson  (`"poisson"`)
+- Binomial  (`"binomial"`)
+- Negative Binomial (mean parameterization)  (`"negative binomial mean"`)
+
+## Key implementation features
+
+- **PyTorch autograd** for exact gradients through reparameterized samplers on every continuous likelihood family
+- **GPU acceleration** — pass `device="cuda"` for orders-of-magnitude speedup over CPU
+- **Adaptive knot placement** — MLE-pseudodata quantile knots for continuous likelihoods; discrete-likelihood knot cap (`p_eff = min(p, max(k_deg+3, ⌈3·√u⌉))`) for Poisson/Binomial to avoid marginal-PMF identifiability collapse
+- **Multi-restart averaging** — 8 independent restarts averaged in coefficient space to control Monte-Carlo variance and mild non-convexity of the W₁ surface
+- **Both variants of the estimator** share a single API — pass `objective="mmd"` or `objective="wass"`
+
+## Theoretical guarantees
+
+Weak consistency of the IPM-EB prior estimator and the induced empirical Bayes posterior is proved in the dissertation under expanding-sieve conditions with metric-specific regularity assumptions. See Chapter 4 and Appendices A–B of the reference for statements and proofs.
+
+## Reproducibility
+
+The full simulation study (seven likelihood families, 50 seeds, four evaluation metrics) and the two baseball applications (Efron–Morris 1970 benchmark, 2002–2012 large MLB dataset) from the dissertation can be reproduced by running the scripts in the [dissertation companion repository](https://github.com/sunjian0422/ipmeb).
+
+## Contact
+
+Jian Sun · sunjian0422@gmail.com
+
+## License
+
+MIT © 2026 Jian Sun. See [LICENSE](LICENSE).

@@ -139,7 +139,15 @@ Weak consistency of the IPM-EB prior estimator and the induced empirical Bayes p
 
 ## Reproducibility
 
-The full simulation study (seven likelihood families, 50 seeds, four evaluation metrics) and the two baseball applications (Efron–Morris 1970 benchmark, 2002–2012 large MLB dataset) from the dissertation can be reproduced by running the scripts in the [dissertation companion repository](https://github.com/sunjian0422/ipmeb).
+The main-text results of Sun & Zhao (2026) and the corresponding simulation study of the dissertation (seven likelihood families, 50 seeds, four evaluation metrics) plus the Efron–Morris (1970) baseball benchmark can be reproduced from the scripts in [`scripts/`](scripts/). See [`scripts/README.md`](scripts/README.md) for the exact commands, expected outputs, and runtimes for each result unit.
+
+Quick reference:
+
+| Result | Script | Runtime |
+|-|-|-|
+| Tables 1–2 (main sim sweep) | `scripts/sim_ipmeb_trend.py` + `scripts/run_baselines_native.R` | ~8–12 h GPU, ~2 d CPU (50 seeds) |
+| Figure 1 (composite trends) | `scripts/plot_ipmeb_trends.py` | ~1 min |
+| Table 3 (Efron–Morris 1970) | `scripts/run_baseball_em.py` | ~3 min CPU |
 
 ## Contact
 

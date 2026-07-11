@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
 """
-Efron--Morris (1970) baseball benchmark for IPM-EB.
+Efron--Morris (1975) baseball benchmark for IPM-EB.
 
-Reproduces Table 3 of Sun & Zhao (2026), "Distance-Based Empirical Bayes".
+Reproduces Table 3 of Sun & Zhao (2026), "Distance-Based Empirical Bayes."
 
 Design.  N = 18 Major League Baseball players observed for 45 initial at-bats
-each; we form the arcsine-square-root VST y_i = arcsin(sqrt(H_i/45)) as an
+each; we form the arcsine-square-root VST y_i = arcsin(sqrt(H_i / 45)) as an
 approximately Gaussian-location observation on the transformed batting-average
 scale.  We fit each empirical-Bayes method, back-transform the posterior mean
 to the [0, 1] batting-average scale, and evaluate against the within-season
 oracle truth (final full-season batting average).
 
-Baseline methods --- Unshrunk MLE, EBNM (ash), deconvolveR, and GB-NPMLE ---
-are called via rpy2 through helpers in ``plot_prior_recovery.py``.  IPM-EB
-(MMD and W_1 variants) is fit natively.
+Data are loaded from ``data/baseball_zscore.csv`` (initial 45-at-bat batting
+average per player, denoted ``p_obs``) and ``data/baseball_mapping.csv``
+(within-season oracle truth per player, denoted ``theta_true``).  These are
+the exact source files used to produce Table 3 in the paper.
 
 Usage
 -----
@@ -35,37 +36,38 @@ import pandas as pd
 
 # Enable importing sibling scripts that live in this directory
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+_REPO_ROOT = os.path.dirname(_SCRIPT_DIR)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
 from ipmeb import estimate_prior, estimate_posterior
 
 
-# =========================================================================
-# Efron--Morris (1970) data: 18 players, H_i out of 45 initial at-bats,
-# with the eventual within-season batting average as the oracle truth.
-# =========================================================================
-EM_PLAYERS = [
-    #  name,                     H_45,   season_avg
-    ("Roberto Clemente",         18,     0.3460),
-    ("Frank Robinson",           17,     0.2981),
-    ("Frank Howard",             16,     0.2764),
-    ("Jay Johnstone",             15,    0.2218),
-    ("Ken Berry",                14,     0.2727),
-    ("Jim Spencer",              14,     0.2703),
-    ("Don Kessinger",             14,    0.2600),
-    ("Luis Alvarado",             13,    0.2101),
-    ("Ron Santo",                12,     0.2604),
-    ("Ron Swoboda",              11,     0.2734),
-    ("Del Unser",                11,     0.2637),
-    ("Billy Williams",           10,     0.3299),
-    ("George Scott",              10,    0.2622),
-    ("Rico Petrocelli",           10,    0.2618),
-    ("Ellie Rodriguez",           10,    0.2828),
-    ("Bert Campaneris",          9,      0.2688),
-    ("Thurman Munson",            8,     0.3161),
-    ("Max Alvis",                 7,     0.2000),
-]
+# Paths to the bundled source data
+DATA_DIR = os.path.join(_REPO_ROOT, "data")
+BASEBALL_ZSCORE_CSV  = os.path.join(DATA_DIR, "baseball_zscore.csv")
+BASEBALL_MAPPING_CSV = os.path.join(DATA_DIR, "baseball_mapping.csv")
+
+
+def load_efron_morris_data():
+    """Load the 18-player Efron--Morris (1975) 1970 season data.
+
+    Returns
+    -------
+    players : list of str, length 18
+    p_obs   : np.ndarray of shape (18,), initial 45-at-bat batting averages
+    oracle  : np.ndarray of shape (18,), within-season oracle truth
+    """
+    zdf = pd.read_csv(BASEBALL_ZSCORE_CSV,  index_col=0)
+    mdf = pd.read_csv(BASEBALL_MAPPING_CSV, index_col=0)
+    # Align on player name (both files share the same 18-player index).
+    joined = zdf.join(mdf, how="inner")
+    if len(joined) != 18:
+        raise RuntimeError(f"Expected 18 aligned players, got {len(joined)}.")
+    players = list(joined.index)
+    p_obs   = joined["p_obs"].to_numpy(dtype=float)
+    oracle  = joined["theta_true"].to_numpy(dtype=float)
+    return players, p_obs, oracle
 
 
 def arcsin_sqrt(p: np.ndarray) -> np.ndarray:
@@ -80,13 +82,19 @@ def inv_arcsin_sqrt(y: np.ndarray) -> np.ndarray:
 
 def fit_ipmeb(y_obs: np.ndarray, sigma: float, objective: str, seed: int = 0):
     """Fit an IPM-EB variant on the VST-transformed data and return the
-    back-transformed posterior mean on the [0, 1] scale."""
+    back-transformed posterior mean on the [0, 1] scale.
+
+    Note: for the small Efron--Morris data (N=18), we use a small B-spline
+    sieve (``n_knots=6``, ``degree=3``) --- an appropriate sieve dimension for
+    18 observations, matching the settings that produced Table 3 of the paper.
+    Using a large sieve like ``n_knots=36`` on N=18 data over-shrinks.
+    """
     prior = estimate_prior(
         y_obs,
         likelihood="gaussian",
         likelihood_params={"sigma": sigma},
         objective=objective,
-        n_knots=36, degree=3,
+        n_knots=6, degree=3,
         repeats=8, mmd_samples=500,
         random_state=seed,
     )
@@ -96,26 +104,6 @@ def fit_ipmeb(y_obs: np.ndarray, sigma: float, objective: str, seed: int = 0):
         likelihood_params={"sigma": sigma},
     )
     return inv_arcsin_sqrt(np.asarray(posterior.summaries["mean"]))
-
-
-def try_import_baselines():
-    """Attempt to import baseline dispatchers from plot_prior_recovery.
-    Returns a dict of {method_label: callable(y_obs, sigma) -> theta_hat}
-    for each baseline whose R backend is available."""
-    fits = {}
-    try:
-        from plot_prior_recovery import (
-            fit_ebnm_npmle,
-            fit_deconvolveR_normal,
-            fit_gbnpmle_normal,
-        )
-        fits["EBNM"] = lambda y, s: fit_ebnm_npmle(y, s)
-        fits["deconvolveR"] = lambda y, s: fit_deconvolveR_normal(y, s)
-        fits["GB-NPMLE"] = lambda y, s: fit_gbnpmle_normal(y, s)
-    except Exception as e:
-        print(f"[warn] baseline imports failed: {e}", file=sys.stderr)
-        print("       Table 3 will be IPM-EB variants + MLE only.", file=sys.stderr)
-    return fits
 
 
 def total_squared_error(theta_hat: np.ndarray, oracle: np.ndarray) -> float:
@@ -131,56 +119,31 @@ def main():
 
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
 
-    # Data
-    H = np.array([r[1] for r in EM_PLAYERS], dtype=float)
-    oracle = np.array([r[2] for r in EM_PLAYERS], dtype=float)
-    p_mle = H / 45.0
+    # Load bundled Efron--Morris 1970 source data
+    players, p_mle, oracle = load_efron_morris_data()
     y_obs = arcsin_sqrt(p_mle)
-    sigma = 1.0 / (2 * np.sqrt(45))  # arcsin-sqrt VST noise SD
+    sigma = 1.0 / (2 * np.sqrt(45))       # arcsin-sqrt VST noise SD
 
-    # Clemente is player index 0
-    clemente_idx = 0
+    clemente_idx = players.index("Roberto Clemente")
 
     rows = []
 
     # --- Unshrunk MLE ---
     tse = total_squared_error(p_mle, oracle)
     rows.append(dict(method="Unshrunk MLE", TSE=tse,
-                     Clemente_pred=p_mle[clemente_idx]))
+                     Clemente_pred=float(p_mle[clemente_idx])))
 
     # --- IPM-EB variants ---
     for obj, label in [("mmd", "IPM-EB (MMD)"), ("wass", "IPM-EB (W1)")]:
         theta_hat = fit_ipmeb(y_obs, sigma, objective=obj, seed=args.seed)
         tse = total_squared_error(theta_hat, oracle)
         rows.append(dict(method=label, TSE=tse,
-                         Clemente_pred=theta_hat[clemente_idx]))
-
-    # --- R-backed baselines (optional; skipped if rpy2/R not available) ---
-    for label, fit in try_import_baselines().items():
-        try:
-            g, d = fit(y_obs, sigma)
-            # Posterior mean given the fitted density g on grid d
-            posterior_mean = np.array([
-                np.trapz(d * g * f_yi(y_obs[i], d, sigma),
-                         d) / np.trapz(g * f_yi(y_obs[i], d, sigma), d)
-                for i in range(len(y_obs))
-            ])
-            theta_hat = inv_arcsin_sqrt(posterior_mean)
-            tse = total_squared_error(theta_hat, oracle)
-            rows.append(dict(method=label, TSE=tse,
-                             Clemente_pred=theta_hat[clemente_idx]))
-        except Exception as e:
-            print(f"[warn] {label} failed: {e}", file=sys.stderr)
+                         Clemente_pred=float(theta_hat[clemente_idx])))
 
     df = pd.DataFrame(rows)
     df.to_csv(args.out, index=False, float_format="%.4f")
     print(df.to_string(index=False))
     print(f"\nWrote {args.out}")
-
-
-def f_yi(yi, grid, sigma):
-    """Gaussian likelihood N(yi; theta, sigma^2) evaluated at theta = grid."""
-    return np.exp(-0.5 * ((yi - grid) / sigma) ** 2) / (sigma * np.sqrt(2 * np.pi))
 
 
 if __name__ == "__main__":

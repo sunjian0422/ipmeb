@@ -95,7 +95,7 @@ def fit_ipmeb(y_obs: np.ndarray, sigma: float, objective: str, seed: int = 0):
         likelihood="gaussian",
         likelihood_params={"sigma": sigma},
     )
-    return inv_arcsin_sqrt(posterior.mean)
+    return inv_arcsin_sqrt(np.asarray(posterior.summaries["mean"]))
 
 
 def try_import_baselines():
